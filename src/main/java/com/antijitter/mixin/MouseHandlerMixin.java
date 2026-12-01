@@ -13,55 +13,35 @@ public class MouseHandlerMixin {
     @Shadow private double accumulatedDX;
     @Shadow private double accumulatedDY;
 
-    private double lastValidDX = 0.0;
-    private double lastValidDY = 0.0;
+    // Parmağın sabit veya çok hafif durduğu anda oluşan kesirli mikro sızıntıları keser.
+    // Yavaş ama bilinçli kaydırmaları kilitlememek için değeri düşük tutuyoruz.
+    private static final double MICRO_NOISE_LIMIT = 0.65;
 
-    // Sabit tutarken ve çok hafif kıpırdanmalarda sıfır titreme eşiği
-    private static final double HARD_DEADZONE = 3.5;
+    // Aşırı uçuk dokunmatik sıçramalarını (glitch) sınırlamak için üst sınır.
+    private static final double MAX_RAW_DELTA = 260.0;
 
-    // Hareket ederken yönün bir anda tersine atlamasını kesen eşik
-    private static final double REVERSAL_THRESHOLD = 4.0;
-
-    // Tek karede gelebilecek uçuk dokunmatik sıçrama sınırı
-    private static final double MAX_STEP = 140.0;
-
-    private double filterAxis(double value, double lastValue) {
-        if (Math.abs(value) < HARD_DEADZONE) {
+    private double cleanAxis(double raw) {
+        if (Double.isNaN(raw) || Double.isInfinite(raw)) {
             return 0.0;
         }
 
-        // Önceki karede belirgin bir hareket varken bu karede aniden ters yöne küçük sıçrama gelirse yut
-        if (Math.abs(lastValue) > REVERSAL_THRESHOLD && Math.signum(value) != Math.signum(lastValue)) {
-            if (Math.abs(value) < Math.abs(lastValue) * 0.75) {
-                return 0.0;
-            }
+        // Tek karede gelen aşırı sıçramaları kırp
+        if (Math.abs(raw) > MAX_RAW_DELTA) {
+            raw = Math.copySign(MAX_RAW_DELTA, raw);
         }
 
-        if (Math.abs(value) > MAX_STEP) {
-            return Math.copySign(MAX_STEP, value);
+        // Kesirli gürültüyü temizle, gerçek hareketi tam piksele sabitle
+        double snapped = Math.rint(raw);
+        if (Math.abs(snapped) < 1.0 && Math.abs(raw) < MICRO_NOISE_LIMIT) {
+            return 0.0;
         }
 
-        return value;
+        return snapped;
     }
 
     @Inject(method = "turnPlayer", at = @At("HEAD"))
     private void onTurnPlayer(double movementTime, CallbackInfo ci) {
-        double filteredDX = filterAxis(this.accumulatedDX, this.lastValidDX);
-        double filteredDY = filterAxis(this.accumulatedDY, this.lastValidDY);
-
-        this.accumulatedDX = filteredDX;
-        this.accumulatedDY = filteredDY;
-
-        if (filteredDX != 0.0) {
-            this.lastValidDX = filteredDX;
-        } else if (Math.abs(this.accumulatedDX) < HARD_DEADZONE) {
-            this.lastValidDX = 0.0;
-        }
-
-        if (filteredDY != 0.0) {
-            this.lastValidDY = filteredDY;
-        } else if (Math.abs(this.accumulatedDY) < HARD_DEADZONE) {
-            this.lastValidDY = 0.0;
-        }
+        this.accumulatedDX = cleanAxis(this.accumulatedDX);
+        this.accumulatedDY = cleanAxis(this.accumulatedDY);
     }
 }
