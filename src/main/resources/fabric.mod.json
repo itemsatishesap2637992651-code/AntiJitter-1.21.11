@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "antijitter",
+  "version": "${version}",
+  "name": "AntiJitter",
+  "description": "Eliminates touch screen camera jitter in mobile launchers.",
+  "authors": ["Custom"],
+  "environment": "client",
+  "mixins": [
+    "antijitter.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.11",
+    "java": ">=21"
+  }
+}
