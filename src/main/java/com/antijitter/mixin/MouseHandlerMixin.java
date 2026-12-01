@@ -13,38 +13,55 @@ public class MouseHandlerMixin {
     @Shadow private double accumulatedDX;
     @Shadow private double accumulatedDY;
 
-    private double lastFilteredDX = 0.0;
-    private double lastFilteredDY = 0.0;
+    private double lastValidDX = 0.0;
+    private double lastValidDY = 0.0;
 
-    // Parmağın sabit dururkenki titreme eşiği (Piksel cinsinden)
-    private static final double DEADZONE = 1.8;
-    // Yumuşatma katsayısı (0.1 = çok yumuşak, 0.9 = keskin)
-    private static final double SMOOTHING = 0.45;
+    // Sabit tutarken ve çok hafif kıpırdanmalarda sıfır titreme eşiği
+    private static final double HARD_DEADZONE = 3.5;
+
+    // Hareket ederken yönün bir anda tersine atlamasını kesen eşik
+    private static final double REVERSAL_THRESHOLD = 4.0;
+
+    // Tek karede gelebilecek uçuk dokunmatik sıçrama sınırı
+    private static final double MAX_STEP = 140.0;
+
+    private double filterAxis(double value, double lastValue) {
+        if (Math.abs(value) < HARD_DEADZONE) {
+            return 0.0;
+        }
+
+        // Önceki karede belirgin bir hareket varken bu karede aniden ters yöne küçük sıçrama gelirse yut
+        if (Math.abs(lastValue) > REVERSAL_THRESHOLD && Math.signum(value) != Math.signum(lastValue)) {
+            if (Math.abs(value) < Math.abs(lastValue) * 0.75) {
+                return 0.0;
+            }
+        }
+
+        if (Math.abs(value) > MAX_STEP) {
+            return Math.copySign(MAX_STEP, value);
+        }
+
+        return value;
+    }
 
     @Inject(method = "turnPlayer", at = @At("HEAD"))
     private void onTurnPlayer(double movementTime, CallbackInfo ci) {
-        double dx = this.accumulatedDX;
-        double dy = this.accumulatedDY;
-
-        double magnitude = Math.hypot(dx, dy);
-
-        // Eşik altındaki istemsiz dokunmatik titremeleri sıfırla
-        if (magnitude < DEADZONE) {
-            this.accumulatedDX = 0.0;
-            this.accumulatedDY = 0.0;
-            this.lastFilteredDX = 0.0;
-            this.lastFilteredDY = 0.0;
-            return;
-        }
-
-        // Hareket halindeki ani sıçramaları (jitter) yumuşat
-        double filteredDX = lastFilteredDX + SMOOTHING * (dx - lastFilteredDX);
-        double filteredDY = lastFilteredDY + SMOOTHING * (dy - lastFilteredDY);
+        double filteredDX = filterAxis(this.accumulatedDX, this.lastValidDX);
+        double filteredDY = filterAxis(this.accumulatedDY, this.lastValidDY);
 
         this.accumulatedDX = filteredDX;
         this.accumulatedDY = filteredDY;
 
-        this.lastFilteredDX = filteredDX;
-        this.lastFilteredDY = filteredDY;
+        if (filteredDX != 0.0) {
+            this.lastValidDX = filteredDX;
+        } else if (Math.abs(this.accumulatedDX) < HARD_DEADZONE) {
+            this.lastValidDX = 0.0;
+        }
+
+        if (filteredDY != 0.0) {
+            this.lastValidDY = filteredDY;
+        } else if (Math.abs(this.accumulatedDY) < HARD_DEADZONE) {
+            this.lastValidDY = 0.0;
+        }
     }
 }
